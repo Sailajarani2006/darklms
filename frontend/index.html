@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>DarkLMS</title>
+<style>
+  body {margin:0;font-family:Arial,Helvetica,sans-serif;background:#121212;color:#e0e0e0;}
+  .nav {display:flex;background:#1e1e1e;padding:10px;}
+  .nav button {background:none;border:none;color:#e0e0e0;padding:10px 20px;cursor:pointer;}
+  .nav button.active {border-bottom:2px solid #ff9800;}
+  .container {padding:20px;}
+  .card {background:#1e1e1e;margin:10px 0;padding:15px;border-radius:5px;}
+  .card h3 {margin:0 0 5px;}
+  .card p {margin:5px 0;}
+  .form-group {margin-bottom:10px;}
+  .form-group label {display:block;margin-bottom:5px;}
+  .form-group input, .form-group textarea, .form-group select {width:100%;padding:8px;background:#2c2c2c;border:none;color:#e0e0e0;border-radius:3px;}
+  .btn {background:#ff9800;color:#fff;padding:8px 12px;border:none;border-radius:3px;cursor:pointer;}
+  .search {margin-bottom:15px;}
+  .search input {width:300px;background:#2c2c2c;border:none;padding:8px;color:#e0e0e0;border-radius:3px;}
+</style>
+</head>
+<body>
+<div class="nav">
+  <button id="tab-courses" class="active">Courses</button>
+  <button id="tab-students">Students</button>
+  <button id="tab-assignments">Assignments</button>
+</div>
+<div class="container" id="content"></div>
+<script>
+const apiBaseUrl = '' // set to FastAPI URL if you want to use the backend
+
+// ---------- Utility ----------
+function uuid(){return crypto.randomUUID();}
+function saveToStorage(key, data){localStorage.setItem(key, JSON.stringify(data));}
+function loadFromStorage(key){return JSON.parse(localStorage.getItem(key)||'[]');}
+
+// ---------- Data Layer ----------
+const storage = {
+  courses: () => loadFromStorage('courses'),
+  students: () => loadFromStorage('students'),
+  assignments: () => loadFromStorage('assignments'),
+  setCourses: (data) => saveToStorage('courses', data),
+  setStudents: (data) => saveToStorage('students', data),
+  setAssignments: (data) => saveToStorage('assignments', data),
+};
+
+// ---------- UI Rendering ----------
+function render(){
+  const content = document.getElementById('content');
+  content.innerHTML='';
+  if(activeTab==='courses') renderCourses();
+  else if(activeTab==='students') renderStudents();
+  else renderAssignments();
+}
+
+let activeTab='courses';
+
+document.getElementById('tab-courses').onclick=()=>{setActive('courses');};
+document.getElementById('tab-students').onclick=()=>{setActive('students');};
+document.getElementById('tab-assignments').onclick=()=>{setActive('assignments');};
+
+function setActive(tab){
+  activeTab=tab;
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  render();
+}
+
+// ---------- Courses ----------
+function renderCourses(){
+  const container=document.getElementById('content');
+  const searchDiv=document.createElement('div');
+  searchDiv.className='search';
+  searchDiv.innerHTML='<input type="text" placeholder="Search courses..." id="search-course" />';
+  container.appendChild(searchDiv);
+  document.getElementById('search-course').oninput=renderCourseList;
+  const listDiv=document.createElement('div');
+  listDiv.id='course-list';
+  container.appendChild(listDiv);
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Add Course';
+  btn.onclick=showCourseForm;
+  container.appendChild(btn);
+  renderCourseList();
+}
+function renderCourseList(){
+  const filter=document.getElementById('search-course').value.toLowerCase();
+  const list=document.getElementById('course-list');
+  list.innerHTML='';
+  const courses=storage.courses().filter(c=>c.title.toLowerCase().includes(filter));
+  courses.forEach(c=>{
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`<h3>${c.title}</h3><p>${c.description}</p>`;
+    const edit=document.createElement('button');
+    edit.className='btn';
+    edit.textContent='Edit';
+    edit.onclick=()=>showCourseForm(c);
+    const del=document.createElement('button');
+    del.className='btn';
+    del.style.marginLeft='5px';
+    del.textContent='Delete';
+    del.onclick=()=>{if(confirm('Delete?')){deleteCourse(c.id);}};
+    card.appendChild(edit);
+    card.appendChild(del);
+    list.appendChild(card);
+  });
+}
+function showCourseForm(course=null){
+  const title=course?course.title:'';
+  const desc=course?course.description:'';
+  const form=document.createElement('div');
+  form.innerHTML=`<h3>${course?'Edit':'Add'} Course</h3>
+    <div class='form-group'><label>Title</label><input id='c-title' value='${title}'/></div>
+    <div class='form-group'><label>Description</label><textarea id='c-desc'>${desc}</textarea></div>
+    <button class='btn' id='c-save'>Save</button> <button class='btn' id='c-cancel'>Cancel</button>`;
+  const content=document.getElementById('content');
+  content.innerHTML='';
+  content.appendChild(form);
+  document.getElementById('c-save').onclick=()=>{
+    const newCourse={id:course?course.id:uuid(),title:document.getElementById('c-title').value,description:document.getElementById('c-desc').value};
+    const arr=storage.courses().filter(c=>c.id!==newCourse.id);
+    arr.push(newCourse);
+    storage.setCourses(arr);
+    render();
+  };
+  document.getElementById('c-cancel').onclick=render;
+}
+function deleteCourse(id){
+  const arr=storage.courses().filter(c=>c.id!==id);
+  storage.setCourses(arr);
+  // also delete related assignments
+  const assign=storage.assignments().filter(a=>a.courseId!==id);
+  storage.setAssignments(assign);
+  render();
+}
+
+// ---------- Students ----------
+function renderStudents(){
+  const container=document.getElementById('content');
+  const searchDiv=document.createElement('div');
+  searchDiv.className='search';
+  searchDiv.innerHTML='<input type="text" placeholder="Search students..." id="search-student" />';
+  container.appendChild(searchDiv);
+  document.getElementById('search-student').oninput=renderStudentList;
+  const listDiv=document.createElement('div');
+  listDiv.id='student-list';
+  container.appendChild(listDiv);
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Add Student';
+  btn.onclick=showStudentForm;
+  container.appendChild(btn);
+  renderStudentList();
+}
+function renderStudentList(){
+  const filter=document.getElementById('search-student').value.toLowerCase();
+  const list=document.getElementById('student-list');
+  list.innerHTML='';
+  const students=storage.students().filter(s=>s.name.toLowerCase().includes(filter));
+  students.forEach(s=>{
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`<h3>${s.name}</h3><p>Email: ${s.email}</p>`;
+    const edit=document.createElement('button');
+    edit.className='btn';
+    edit.textContent='Edit';
+    edit.onclick=()=>showStudentForm(s);
+    const del=document.createElement('button');
+    del.className='btn';
+    del.style.marginLeft='5px';
+    del.textContent='Delete';
+    del.onclick=()=>{if(confirm('Delete?')){deleteStudent(s.id);}};
+    card.appendChild(edit);
+    card.appendChild(del);
+    list.appendChild(card);
+  });
+}
+function showStudentForm(student=null){
+  const name=student?student.name:'';
+  const email=student?student.email:'';
+  const form=document.createElement('div');
+  form.innerHTML=`<h3>${student?'Edit':'Add'} Student</h3>
+    <div class='form-group'><label>Name</label><input id='s-name' value='${name}'/></div>
+    <div class='form-group'><label>Email</label><input id='s-email' value='${email}'/></div>
+    <button class='btn' id='s-save'>Save</button> <button class='btn' id='s-cancel'>Cancel</button>`;
+  const content=document.getElementById('content');
+  content.innerHTML='';
+  content.appendChild(form);
+  document.getElementById('s-save').onclick=()=>{
+    const newStudent={id:student?student.id:uuid(),name:document.getElementById('s-name').value,email:document.getElementById('s-email').value};
+    const arr=storage.students().filter(s=>s.id!==newStudent.id);
+    arr.push(newStudent);
+    storage.setStudents(arr);
+    render();
+  };
+  document.getElementById('s-cancel').onclick=render;
+}
+function deleteStudent(id){
+  const arr=storage.students().filter(s=>s.id!==id);
+  storage.setStudents(arr);
+  // also delete related assignments
+  const assign=storage.assignments().filter(a=>a.studentId!==id);
+  storage.setAssignments(assign);
+  render();
+}
+
+// ---------- Assignments ----------
+function renderAssignments(){
+  const container=document.getElementById('content');
+  const searchDiv=document.createElement('div');
+  searchDiv.className='search';
+  searchDiv.innerHTML='<input type="text" placeholder="Search assignments..." id="search-assignment" />';
+  container.appendChild(searchDiv);
+  document.getElementById('search-assignment').oninput=renderAssignmentList;
+  const listDiv=document.createElement('div');
+  listDiv.id='assignment-list';
+  container.appendChild(listDiv);
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Add Assignment';
+  btn.onclick=showAssignmentForm;
+  container.appendChild(btn);
+  renderAssignmentList();
+}
+function renderAssignmentList(){
+  const filter=document.getElementById('search-assignment').value.toLowerCase();
+  const list=document.getElementById('assignment-list');
+  list.innerHTML='';
+  const assignments=storage.assignments().filter(a=>a.title.toLowerCase().includes(filter));
+  const coursesMap=Object.fromEntries(storage.courses().map(c=>[c.id,c.title]));
+  const studentsMap=Object.fromEntries(storage.students().map(s=>[s.id,s.name]));
+  assignments.forEach(a=>{
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`<h3>${a.title}</h3>
+      <p>Course: ${coursesMap[a.courseId]||'N/A'}</p>
+      <p>Student: ${studentsMap[a.studentId]||'N/A'}</p>
+      <p>Due: ${a.dueDate}</p>`;
+    const edit=document.createElement('button');
+    edit.className='btn';
+    edit.textContent='Edit';
+    edit.onclick=()=>showAssignmentForm(a);
+    const del=document.createElement('button');
+    del.className='btn';
+    del.style.marginLeft='5px';
+    del.textContent='Delete';
+    del.onclick=()=>{if(confirm('Delete?')){deleteAssignment(a.id);}};
+    card.appendChild(edit);
+    card.appendChild(del);
+    list.appendChild(card);
+  });
+}
+function showAssignmentForm(assignment=null){
+  const title=assignment?assignment.title:'';
+  const due=assignment?assignment.dueDate:'';
+  const courses=storage.courses();
+  const students=storage.students();
+  const form=document.createElement('div');
+  form.innerHTML=`<h3>${assignment?'Edit':'Add'
